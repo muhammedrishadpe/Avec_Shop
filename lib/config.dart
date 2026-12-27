@@ -1,8 +1,10 @@
 /// Where the app keeps its data.
 ///
-/// Pass your Firebase Realtime Database URL at build time to use it:
+/// Pass your Firebase Realtime Database URL at build time to use it.
+/// Copy env.example.json to env.json (env.json is git-ignored), put your URL
+/// in it and run:
 ///
-///   flutter run --dart-define=FIREBASE_DB_URL=https://your-project-default-rtdb.firebaseio.com
+///   flutter run --dart-define-from-file=env.json
 ///
 /// Without it the app runs in demo mode: it starts with a few sample
 /// products and keeps every change in memory until the app closes.

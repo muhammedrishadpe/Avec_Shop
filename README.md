@@ -63,11 +63,14 @@ That starts the app in **demo mode**. It comes with six sample products and keep
 
    These rules let anyone change your data. Use them only for testing and add authentication before you share the app.
 
-3. Start the app with your database URL:
+3. Copy `env.example.json` to `env.json`, put your database URL in it, and start the app:
 
    ```bash
-   flutter run --dart-define=FIREBASE_DB_URL=https://your-project-default-rtdb.firebaseio.com
+   cp env.example.json env.json
+   flutter run --dart-define-from-file=env.json
    ```
+
+   `env.json` is listed in `.gitignore`, so your URL stays on your machine. The same goes for `google-services.json`, signing keys and `local.properties`.
 
 Products are stored under `/productsprovider` and orders under `/orders`. Favourites are saved on each product.
 
