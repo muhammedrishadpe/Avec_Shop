@@ -1,11 +1,9 @@
+/// Thrown when the backend answers with an error status.
 class HttpException implements Exception {
+  const HttpException(this.message);
+
   final String message;
 
-  HttpException(this.message);
-
   @override
-  String toString() {
-    return message;
-    // return super.toString(); //Instance of HttpException
-  }
+  String toString() => message;
 }
