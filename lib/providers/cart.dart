@@ -1,92 +1,105 @@
 import 'package:flutter/foundation.dart';
 
-class CartItem {
-  final String id;
-  final String title;
-  final int quantity;
-  final double price;
+import 'product.dart';
 
-  CartItem({
-    @required this.id,
-    @required this.title,
-    @required this.quantity,
-    @required this.price,
+class CartItem {
+  const CartItem({
+    required this.productId,
+    required this.title,
+    required this.price,
+    required this.imageUrl,
+    required this.quantity,
   });
+
+  final String productId;
+  final String title;
+  final double price;
+  final String imageUrl;
+  final int quantity;
+
+  double get total => price * quantity;
+
+  CartItem withQuantity(int value) => CartItem(
+        productId: productId,
+        title: title,
+        price: price,
+        imageUrl: imageUrl,
+        quantity: value,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'productId': productId,
+        'title': title,
+        'price': price,
+        'imageUrl': imageUrl,
+        'quantity': quantity,
+      };
+
+  factory CartItem.fromJson(Map<String, dynamic> json) => CartItem(
+        productId: (json['productId'] ?? json['id'] ?? '') as String,
+        title: (json['title'] as String?) ?? '',
+        price: (json['price'] as num?)?.toDouble() ?? 0,
+        imageUrl: (json['imageUrl'] as String?) ?? '',
+        quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      );
 }
 
+/// The shopping bag, keyed by product id.
 class Cart with ChangeNotifier {
-  Map<String, CartItem> _items = {};
+  final Map<String, CartItem> _items = {};
 
-  Map<String, CartItem> get items {
-    return {..._items};
-  }
+  Map<String, CartItem> get items => Map.unmodifiable(_items);
 
-  int get itemCount {
-    return _items.length;
-  }
+  bool get isEmpty => _items.isEmpty;
 
-  double get totalAmount {
-    var total = 0.0;
-    _items.forEach(
-      (key, CartItem) {
-        total += CartItem.price * CartItem.quantity;
-      },
-    );
-    return total;
-  }
+  /// Number of units in the bag (two mugs count as two).
+  int get itemCount =>
+      _items.values.fold<int>(0, (sum, item) => sum + item.quantity);
 
-  void appItem(
-    String productId,
-    double price,
-    String title,
-  ) {
-    if (_items.containsKey(productId)) {
-      _items.update(
-          productId,
-          (existingCartItem) => CartItem(
-              id: existingCartItem.id,
-              title: existingCartItem.title,
-              quantity: existingCartItem.quantity + 1,
-              price: existingCartItem.price));
-    } else {
-      _items.putIfAbsent(
-        productId,
-        () => CartItem(
-          id: DateTime.now().toString(),
-          title: title,
-          price: price,
-          quantity: 1,
-        ),
-      );
-    }
+  double get totalAmount =>
+      _items.values.fold<double>(0.0, (sum, item) => sum + item.total);
+
+  int quantityOf(String productId) => _items[productId]?.quantity ?? 0;
+
+  void addItem(Product product) {
+    final existing = _items[product.id];
+    _items[product.id] = existing != null
+        ? existing.withQuantity(existing.quantity + 1)
+        : CartItem(
+            productId: product.id,
+            title: product.title,
+            price: product.price,
+            imageUrl: product.imageUrl,
+            quantity: 1,
+          );
     notifyListeners();
   }
 
-  void removeItem(String productId) {
-    _items.remove(productId);
+  /// Adds one more of something that is already in the bag.
+  void increase(String productId) {
+    final existing = _items[productId];
+    if (existing == null) return;
+    _items[productId] = existing.withQuantity(existing.quantity + 1);
     notifyListeners();
   }
 
   void removeSingleItem(String productId) {
-    if (!_items.containsKey(productId)) {
-      return;
-    }
-    if (_items[productId].quantity > 1) {
-      _items.update(
-          productId,
-          (existingCartItem) => CartItem(
-              id: existingCartItem.id,
-              title: existingCartItem.title,
-              price: existingCartItem.price,
-              quantity: existingCartItem.quantity - 1));
+    final existing = _items[productId];
+    if (existing == null) return;
+    if (existing.quantity > 1) {
+      _items[productId] = existing.withQuantity(existing.quantity - 1);
     } else {
       _items.remove(productId);
     }
     notifyListeners();
   }
 
+  void removeItem(String productId) {
+    if (_items.remove(productId) != null) notifyListeners();
+  }
+
   void clear() {
-    _items = {};
+    _items.clear();
     notifyListeners();
   }
 }

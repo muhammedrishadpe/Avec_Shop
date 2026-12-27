@@ -1,11 +1,11 @@
 {
-    "name": "avec_shop_app",
-    "short_name": "avec_shop_app",
+    "name": "Avec",
+    "short_name": "Avec",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F2F3EE",
+    "theme_color": "#16352C",
+    "description": "Avec, a small shop app built with Flutter.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

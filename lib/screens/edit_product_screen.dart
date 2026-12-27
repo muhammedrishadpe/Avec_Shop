@@ -3,305 +3,271 @@ import 'package:provider/provider.dart';
 
 import '../providers/product.dart';
 import '../providers/products_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/product_image.dart';
 
+/// Add a new product (no route argument) or edit one (product id as argument).
 class EditProductScreen extends StatefulWidget {
+  const EditProductScreen({super.key});
+
   static const routeName = '/edit-product';
+
   @override
   State<EditProductScreen> createState() => _EditProductScreenState();
 }
 
 class _EditProductScreenState extends State<EditProductScreen> {
-  final _priceFocusNode = FocusNode();
-  final _descriptionFocusNode = FocusNode();
-  final _imageUrlController = TextEditingController();
-  final _imageUrlFocusNode = FocusNode();
   final _form = GlobalKey<FormState>();
-  var _editedProduct = Product(
-    id: null,
-    title: "",
-    description: "",
-    price: 0,
-    imageUrl: "",
-  );
+  final _titleController = TextEditingController();
+  final _priceController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _imageUrlController = TextEditingController();
+  final _priceFocus = FocusNode();
+  final _descriptionFocus = FocusNode();
+  final _imageUrlFocus = FocusNode();
 
-  var _initValues = {
-    'title': "",
-    'description': '',
-    'price': '',
-    'imageUrl': '',
-  };
-
-  var _isInit = true;
-  var _isLoading = false;
-
-  @override
-  void initState() {
-    _imageUrlFocusNode.addListener(_updateImageUrl);
-    super.initState();
-  }
+  String? _editingId;
+  bool _isInit = true;
+  bool _isSaving = false;
 
   @override
   void didChangeDependencies() {
-    if (_isInit) {
-      final productId = ModalRoute.of(context).settings.arguments as String;
-      if (productId != null) {
-        _editedProduct = Provider.of<ProductsProvider>(context, listen: false)
-            .findById(productId);
-        _initValues = {
-          'title': _editedProduct.title,
-          'description': _editedProduct.description,
-          'price': _editedProduct.price.toString(),
-          //
-          'imageUrl': '',
-        };
-        _imageUrlController.text = _editedProduct.imageUrl;
-      }
-    }
-    _isInit = false;
     super.didChangeDependencies();
+    if (!_isInit) return;
+    _isInit = false;
+
+    final productId = ModalRoute.of(context)?.settings.arguments as String?;
+    if (productId == null) return;
+
+    final product = context.read<ProductsProvider>().findById(productId);
+    if (product == null) return;
+
+    _editingId = product.id;
+    _titleController.text = product.title;
+    _priceController.text = product.price.toStringAsFixed(2);
+    _descriptionController.text = product.description;
+    _imageUrlController.text = product.imageUrl;
   }
 
   @override
   void dispose() {
-    _imageUrlFocusNode.removeListener(_updateImageUrl);
-    _priceFocusNode.dispose();
-    _descriptionFocusNode.dispose();
+    _titleController.dispose();
+    _priceController.dispose();
+    _descriptionController.dispose();
     _imageUrlController.dispose();
-    _imageUrlFocusNode.dispose();
-
+    _priceFocus.dispose();
+    _descriptionFocus.dispose();
+    _imageUrlFocus.dispose();
     super.dispose();
   }
 
-  void _updateImageUrl() {
-    if (!_imageUrlFocusNode.hasFocus) {
-      if (!_imageUrlController.text.startsWith('http') &&
-              !_imageUrlController.text.startsWith('https') ||
-          (!_imageUrlController.text.endsWith('.png') &&
-              !_imageUrlController.text.endsWith('.jpg') &&
-              !_imageUrlController.text.endsWith('.jpeg'))) {
-        return;
-      }
-      setState(() {});
-    }
+  static double? _parsePrice(String value) =>
+      double.tryParse(value.trim().replaceAll(',', '.'));
+
+  static bool _isValidImageUrl(String value) {
+    final uri = Uri.tryParse(value.trim());
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
   }
 
-  Future<void> _saveForm() async {
-    final isValid = _form.currentState.validate();
-    if (!isValid) {
-      return;
-    }
+  Future<void> _save() async {
+    if (_isSaving) return;
+    if (!(_form.currentState?.validate() ?? false)) return;
 
-    _form.currentState.save();
-    setState(() {
-      _isLoading = true;
-    });
-    if (_editedProduct.id != null) {
-      await Provider.of<ProductsProvider>(context, listen: false)
-          .updateProduct(_editedProduct.id, _editedProduct);
-    } else {
-      try {
-        await Provider.of<ProductsProvider>(context, listen: false)
-            .addProduct(_editedProduct);
-      } catch (error) {
-        await showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text("An error occurred!"),
-            content: Text('somthing went wrong.'),
-            actions: <Widget>[
-              FlatButton(
-                child: Text('Okay'),
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                },
-              )
-            ],
-          ),
-        );
+    final products = context.read<ProductsProvider>();
+    final navigator = Navigator.of(context);
+
+    final product = Product(
+      id: _editingId ?? '',
+      title: _titleController.text.trim(),
+      description: _descriptionController.text.trim(),
+      price: _parsePrice(_priceController.text)!,
+      imageUrl: _imageUrlController.text.trim(),
+    );
+
+    setState(() => _isSaving = true);
+    try {
+      if (_editingId != null) {
+        await products.updateProduct(_editingId!, product);
+      } else {
+        await products.addProduct(product);
       }
-      //finally {
-      //   setState(() {
-      //     _isLoading = false;
-      //   });
-      //   Navigator.of(context).pop();
-      // }
+      navigator.pop();
+    } catch (error) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.card,
+          title: const Text('Product not saved'),
+          content: Text(
+            'Your changes are still here, so you can try again.\n\n$error',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
-    setState(() {
-      _isLoading = true;
-    });
-    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = _editingId != null;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text('Edit Product'),
-        actions: <Widget>[
-          IconButton(
-            onPressed: _saveForm,
-            icon: Icon(Icons.save),
+        title: Text(isEditing ? 'Edit product' : 'New product'),
+      ),
+      body: Form(
+        key: _form,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 4 / 3,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: _isValidImageUrl(_imageUrlController.text)
+                            ? ProductImage(
+                                url: _imageUrlController.text.trim(),
+                                title: _titleController.text,
+                                initialSize: 80,
+                              )
+                            : const _ImageHint(),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    TextFormField(
+                      controller: _titleController,
+                      decoration: const InputDecoration(labelText: 'Name'),
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      onChanged: (_) => setState(() {}), // preview initial
+                      onFieldSubmitted: (_) => _priceFocus.requestFocus(),
+                      validator: (value) => (value == null || value.trim().isEmpty)
+                          ? 'Enter a product name.'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _priceController,
+                      focusNode: _priceFocus,
+                      decoration: const InputDecoration(
+                        labelText: 'Price',
+                        prefixText: '€ ',
+                      ),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      textInputAction: TextInputAction.next,
+                      onFieldSubmitted: (_) => _descriptionFocus.requestFocus(),
+                      validator: (value) {
+                        final price = _parsePrice(value ?? '');
+                        if (price == null) return 'Enter a price, for example 19.99.';
+                        if (price <= 0) return 'The price must be more than zero.';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _descriptionController,
+                      focusNode: _descriptionFocus,
+                      decoration: const InputDecoration(
+                        labelText: 'Description',
+                        alignLabelWithHint: true,
+                      ),
+                      textCapitalization: TextCapitalization.sentences,
+                      minLines: 3,
+                      maxLines: 6,
+                      keyboardType: TextInputType.multiline,
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) return 'Enter a short description.';
+                        if (text.length < 10) {
+                          return 'Use at least 10 characters.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _imageUrlController,
+                      focusNode: _imageUrlFocus,
+                      decoration: const InputDecoration(
+                        labelText: 'Image URL',
+                        hintText: 'https://…',
+                      ),
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.done,
+                      onChanged: (_) => setState(() {}), // live preview
+                      onFieldSubmitted: (_) => _save(),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) return 'Enter a link to the product photo.';
+                        if (!_isValidImageUrl(text)) {
+                          return 'Use a full link that starts with http:// or https://.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 28),
+                    FilledButton(
+                      onPressed: _isSaving ? null : _save,
+                      child: _isSaving
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2.4, color: Colors.white),
+                            )
+                          : Text(isEditing ? 'Save changes' : 'Add to shop'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ImageHint extends StatelessWidget {
+  const _ImageHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.image_outlined, size: 40, color: AppColors.muted),
+          const SizedBox(height: 10),
+          Text(
+            'Paste an image link below to see a preview',
+            style: Theme.of(context).textTheme.bodySmall,
+            textAlign: TextAlign.center,
           ),
         ],
       ),
-      body: _isLoading
-          ? Center(
-              child: CircularProgressIndicator(),
-            )
-          : Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Form(
-                  key: _form,
-                  child: ListView(
-                    children: <Widget>[
-                      TextFormField(
-                        initialValue: _initValues['title'],
-                        decoration: InputDecoration(labelText: 'Title'),
-                        textInputAction: TextInputAction.next,
-                        onFieldSubmitted: (_) {
-                          FocusScope.of(context).requestFocus(_priceFocusNode);
-                        },
-                        validator: (value) {
-                          if (value.isEmpty) {
-                            return 'Please provide a value';
-                          }
-
-                          return null;
-                        },
-                        onSaved: (value) {
-                          _editedProduct = Product(
-                              id: _editedProduct.id,
-                              isFavorite: _editedProduct.isFavorite,
-                              title: value,
-                              description: _editedProduct.description,
-                              price: _editedProduct.price,
-                              imageUrl: _editedProduct.imageUrl);
-                        },
-                      ),
-                      TextFormField(
-                        initialValue: _initValues['price'],
-                        decoration: InputDecoration(labelText: 'Price'),
-                        textInputAction: TextInputAction.next,
-                        keyboardType: TextInputType.number,
-                        focusNode: _priceFocusNode,
-                        onFieldSubmitted: (_) {
-                          FocusScope.of(context)
-                              .requestFocus(_descriptionFocusNode);
-                        },
-                        validator: (value) {
-                          if (value.isEmpty) {
-                            return 'Please enter a price';
-                          }
-                          if (double.tryParse(value) == null) {
-                            return 'please enter a valid number';
-                          }
-                          if (double.parse(value) <= 0) {
-                            return 'Please enter a number greater than zero';
-                          }
-                          return null;
-                        },
-                        onSaved: (value) {
-                          _editedProduct = Product(
-                              id: _editedProduct.id,
-                              isFavorite: _editedProduct.isFavorite,
-                              title: _editedProduct.title,
-                              description: _editedProduct.description,
-                              price: double.parse(value),
-                              imageUrl: _editedProduct.imageUrl);
-                        },
-                      ),
-                      TextFormField(
-                        initialValue: _initValues['description'],
-                        decoration: InputDecoration(labelText: 'Description'),
-                        maxLines: 3,
-                        keyboardType: TextInputType.multiline,
-                        focusNode: _descriptionFocusNode,
-                        validator: (value) {
-                          if (value.isEmpty) {
-                            return 'Please enter a description';
-                          }
-                          if (value.length < 10) {
-                            return 'Should be at least 10 characters long';
-                          }
-                          return null;
-                        },
-                        onSaved: (value) {
-                          _editedProduct = Product(
-                              id: _editedProduct.id,
-                              isFavorite: _editedProduct.isFavorite,
-                              title: _editedProduct.title,
-                              description: value,
-                              price: _editedProduct.price,
-                              imageUrl: _editedProduct.imageUrl);
-                        },
-                      ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          Container(
-                            width: 100,
-                            height: 100,
-                            margin: EdgeInsets.only(
-                              top: 8,
-                              right: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                width: 1,
-                                color: Colors.grey,
-                              ),
-                            ),
-                            child: _imageUrlController.text.isEmpty
-                                ? Text('Enter a URL')
-                                : FittedBox(
-                                    child: Image.network(
-                                      _imageUrlController.text,
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                          ),
-                          Expanded(
-                            child: TextFormField(
-                              decoration:
-                                  InputDecoration(labelText: 'Image URL'),
-                              keyboardType: TextInputType.url,
-                              textInputAction: TextInputAction.done,
-                              controller: _imageUrlController,
-                              focusNode: _imageUrlFocusNode,
-                              onFieldSubmitted: (_) {
-                                _saveForm();
-                              },
-                              validator: (value) {
-                                if (value.isEmpty) {
-                                  return 'Please enter an image URL';
-                                }
-                                if (!value.startsWith('http') &&
-                                    !value.startsWith('https')) {
-                                  return 'Please enter a valid URL';
-                                }
-                                if (!value.endsWith('.png') &&
-                                    !value.endsWith('.jpg') &&
-                                    !value.endsWith('.jpeg')) {
-                                  return 'Please enter a valid image URL';
-                                }
-                                return null;
-                              },
-                              onSaved: (value) {
-                                _editedProduct = Product(
-                                    id: _editedProduct.id,
-                                    isFavorite: _editedProduct.isFavorite,
-                                    title: _editedProduct.title,
-                                    description: _editedProduct.description,
-                                    price: _editedProduct.price,
-                                    imageUrl: value);
-                              },
-                            ),
-                          ),
-                        ],
-                      )
-                    ],
-                  )),
-            ),
     );
   }
 }
